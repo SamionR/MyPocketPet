@@ -1,0 +1,31 @@
+# Unity .gitignore (Unity 6 / 2022+)
+
+# Папки, генерируемые Unity
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+
+# Ассеты, импортированные из .unitypackage (обычно не хранят)
+# Но если вы добавляете свои пакеты, раскомментируйте
+# Assets/Packages/
+
+# Мета-файлы, которые могут быть сгенерированы повторно
+# Оставляем *.meta, так как они важны для отслеживания GUID ассетов
+
+# Visual Studio / VSCode
+.vs/
+.idea/
+*.csproj
+*.sln
+*.userprefs
+
+# Кэш Unity MCP (если будет)
+.mcp_cache/
+
+# Системные файлы
+.DS_Store
+Thumbs.db
