@@ -1,96 +1,93 @@
-using UnityEngine;
+using System.Collections;
 using System.Collections.Generic;
+using UnityEngine;
 
-/// <summary>Управляет полем 6x6 для мини-игры "3 в ряд"</summary>
 public class Match3Grid : MonoBehaviour
 {
-    [SerializeField] private Match3Config config;
+    [SerializeField] public Match3Config config;
     [SerializeField] private int gridWidth = 6;
     [SerializeField] private int gridHeight = 6;
 
     private Tile[,] grid;
-    private bool isSwapping = false;
-    private Tile selectedTile = null;
+    private Tile selectedTile;
+    private bool isProcessing;
     private int score;
     private bool inputEnabled = true;
 
-    /// <summary>Вызывается при изменении счёта</summary>
     public event System.Action<int> OnScoreChanged;
 
-    void Start()
+    private void Start()
     {
-        InitializeGrid();
+        GenerateGrid();
         Debug.Log("Match3Grid initialized");
     }
 
-    void Update()
+    private void Update()
     {
-        if (!inputEnabled) return;
-        HandleInput();
-    }
-
-    /// <summary>Отключает ввод (конец игры)</summary>
-    public void Disable()
-    {
-        inputEnabled = false;
-    }
-
-    void InitializeGrid()
-    {
-        grid = new Tile[gridWidth, gridHeight];
-
-        // Создаём тайлы без начальных совпадений
-        for (int x = 0; x < gridWidth; x++)
+        if (!inputEnabled || isProcessing) return;
+        if (Input.GetMouseButtonDown(0))
         {
-            for (int y = 0; y < gridHeight; y++)
+            Tile clicked = GetTileAtMouse();
+            if (clicked == null) return;
+
+            if (selectedTile == null)
             {
-                CreateTileAt(x, y);
+                selectedTile = clicked;
+            }
+            else if (selectedTile == clicked)
+            {
+                selectedTile = null;
+            }
+            else if (IsAdjacent(selectedTile, clicked))
+            {
+                StartCoroutine(SwapAndProcess(selectedTile, clicked));
+                selectedTile = null;
+            }
+            else
+            {
+                selectedTile = clicked;
             }
         }
     }
 
-    void CreateTileAt(int x, int y)
+    public void Disable() => inputEnabled = false;
+
+    private void GenerateGrid()
     {
-        // Выбираем тип, который не создаёт совпадений с соседями
+        grid = new Tile[gridWidth, gridHeight];
+        for (int x = 0; x < gridWidth; x++)
+            for (int y = 0; y < gridHeight; y++)
+                CreateTileAt(x, y);
+    }
+
+    private void CreateTileAt(int x, int y)
+    {
         TileType type = GetRandomTypeWithoutMatch(x, y);
 
-        // Создаём куб для визуализации
         GameObject tileGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        tileGo.name = $"Tile ({x},{y})";
+        tileGo.name = $"Tile({x},{y})";
         tileGo.transform.position = new Vector3(x - gridWidth / 2f + 0.5f, y - gridHeight / 2f + 0.5f, 0f);
         tileGo.transform.localScale = new Vector3(0.9f, 0.9f, 0.9f);
 
-        // Окрашиваем куб
-        Renderer renderer = tileGo.GetComponent<Renderer>();
         Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        mat.color = GetColorForType(type);
-        renderer.material = mat;
+        mat.color = TileColor(type);
+        tileGo.GetComponent<Renderer>().material = mat;
 
-        // Сохраняем данные
-        Tile tile = new Tile();
-        tile.type = type;
-        tile.x = x;
-        tile.y = y;
-        tile.gameObject = tileGo;
-
-        grid[x, y] = tile;
+        grid[x, y] = new Tile { type = type, x = x, y = y, gameObject = tileGo };
     }
 
-    Color GetColorForType(TileType type)
+    private Color TileColor(TileType t) => t switch
     {
-        switch (type)
-        {
-            case TileType.Red: return Color.red;
-            case TileType.Green: return Color.green;
-            case TileType.Blue: return Color.blue;
-            case TileType.Yellow: return Color.yellow;
-            case TileType.Purple: return new Color(1f, 0f, 1f);
-            case TileType.Orange: return new Color(1f, 0.5f, 0f);
-            default: return Color.white;
-        }
-    }
+        TileType.Red => Color.red,
+        TileType.Green => Color.green,
+        TileType.Blue => Color.blue,
+        TileType.Yellow => Color.yellow,
+        TileType.Purple => new Color(1f, 0f, 1f),
+        TileType.Orange => new Color(1f, 0.5f, 0f),
+        _ => Color.white
+    };
 
-    TileType GetRandomTypeWithoutMatch(int x, int y)
+    private TileType GetRandomTypeWithoutMatch(int x, int y)
     {
         List<TileType> possible = new List<TileType>
         {
@@ -98,191 +95,123 @@ public class Match3Grid : MonoBehaviour
             TileType.Yellow, TileType.Purple, TileType.Orange
         };
 
-        // Убираем типы, создающие совпадение с левым соседом (x-1, x-2)
         if (x >= 2)
         {
             TileType left1 = grid[x - 1, y].type;
             TileType left2 = grid[x - 2, y].type;
-            if (left1 == left2)
-                possible.Remove(left1);
+            if (left1 == left2) possible.Remove(left1);
         }
-
-        // Убираем типы, создающие совпадение с нижним соседом (y-1, y-2)
         if (y >= 2)
         {
             TileType down1 = grid[x, y - 1].type;
             TileType down2 = grid[x, y - 2].type;
-            if (down1 == down2)
-                possible.Remove(down1);
+            if (down1 == down2) possible.Remove(down1);
         }
 
         return possible[Random.Range(0, possible.Count)];
     }
 
-    void HandleInput()
-    {
-        if (Input.GetMouseButtonDown(0))
-        {
-            Tile clicked = GetTileAtMousePosition();
-            if (clicked != null)
-            {
-                if (selectedTile == null)
-                {
-                    selectedTile = clicked;
-                    // Визуально выделяем выбранный тайл (можно пропустить)
-                }
-                else
-                {
-                    // Попытка свайпа между двумя выбранными тайлами
-                    Tile secondTile = clicked;
-                    if (IsAdjacent(selectedTile, secondTile))
-                    {
-                        StartCoroutine(SwapTiles(selectedTile, secondTile));
-                    }
-                    selectedTile = null;
-                }
-            }
-        }
-    }
-
-    Tile GetTileAtMousePosition()
+    private Tile GetTileAtMouse()
     {
         Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
-        RaycastHit hit;
-        if (Physics.Raycast(ray, out hit))
+        if (Physics.Raycast(ray, out RaycastHit hit))
         {
-            // Ищем объект тайла по имени или тегу (здесь проще — проверим все)
             for (int x = 0; x < gridWidth; x++)
-            {
                 for (int y = 0; y < gridHeight; y++)
-                {
                     if (grid[x, y]?.gameObject == hit.collider.gameObject)
                         return grid[x, y];
-                }
-            }
         }
         return null;
     }
 
-    bool IsAdjacent(Tile a, Tile b)
-    {
-        int dx = Mathf.Abs(a.x - b.x);
-        int dy = Mathf.Abs(a.y - b.y);
-        return (dx == 1 && dy == 0) || (dx == 0 && dy == 1);
-    }
+    private bool IsAdjacent(Tile a, Tile b) => Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) == 1;
 
-    System.Collections.IEnumerator SwapTiles(Tile a, Tile b)
+    private IEnumerator SwapAndProcess(Tile a, Tile b)
     {
-        inputEnabled = false;
-
-        // Меняем местами в данных
+        isProcessing = true;
         SwapInGrid(a, b);
+        yield return AnimateSwap(a, b);
 
-        // Анимируем перемещение кубов
-        Vector3 aPos = a.gameObject.transform.position;
-        Vector3 bPos = b.gameObject.transform.position;
-        float duration = 0.2f;
-        float timer = 0f;
-        while (timer < duration)
-        {
-            timer += Time.deltaTime;
-            a.gameObject.transform.position = Vector3.Lerp(aPos, bPos, timer / duration);
-            b.gameObject.transform.position = Vector3.Lerp(bPos, aPos, timer / duration);
-            yield return null;
-        }
-        a.gameObject.transform.position = bPos;
-        b.gameObject.transform.position = aPos;
-
-        // Проверяем совпадения
         List<Tile> matches = FindMatches();
         if (matches.Count > 0)
-        {
-            yield return StartCoroutine(RemoveMatchesAndCollapse(matches));
-        }
+            yield return RemoveAndCollapse(matches);
         else
         {
-            // Если нет совпадений — возвращаем обратно
             SwapInGrid(a, b);
-            Vector3 tempPos = a.gameObject.transform.position;
-            a.gameObject.transform.position = b.gameObject.transform.position;
-            b.gameObject.transform.position = tempPos;
+            yield return AnimateSwap(a, b);
         }
-
-        inputEnabled = true;
+        isProcessing = false;
     }
 
-    void SwapInGrid(Tile a, Tile b)
+    private void SwapInGrid(Tile a, Tile b)
     {
         grid[a.x, a.y] = b;
         grid[b.x, b.y] = a;
-        int tempX = a.x;
-        int tempY = a.y;
-        a.x = b.x;
-        a.y = b.y;
-        b.x = tempX;
-        b.y = tempY;
+        (a.x, b.x) = (b.x, a.x);
+        (a.y, b.y) = (b.y, a.y);
     }
 
-    List<Tile> FindMatches()
+    private IEnumerator AnimateSwap(Tile a, Tile b)
+    {
+        Vector3 pa = a.gameObject.transform.position;
+        Vector3 pb = b.gameObject.transform.position;
+        float t = 0f;
+        while (t < 1f)
+        {
+            t += Time.deltaTime * 8f;
+            a.gameObject.transform.position = Vector3.Lerp(pa, pb, t);
+            b.gameObject.transform.position = Vector3.Lerp(pb, pa, t);
+            yield return null;
+        }
+        a.gameObject.transform.position = pb;
+        b.gameObject.transform.position = pa;
+    }
+
+    private List<Tile> FindMatches()
     {
         List<Tile> matches = new List<Tile>();
-
-        // Горизонтальные совпадения
         for (int y = 0; y < gridHeight; y++)
         {
-            for (int x = 0; x < gridWidth - 2; x++)
+            int x = 0;
+            while (x < gridWidth)
             {
-                if (grid[x, y] == null) continue;
-                TileType type = grid[x, y].type;
-                if (grid[x + 1, y]?.type == type && grid[x + 2, y]?.type == type)
-                {
-                    // Добавляем все три и продолжаем проверять дальше
-                    int matchEnd = x + 2;
-                    while (matchEnd + 1 < gridWidth && grid[matchEnd + 1, y]?.type == type)
-                        matchEnd++;
-                    for (int i = x; i <= matchEnd; i++)
-                        if (!matches.Contains(grid[i, y]))
-                            matches.Add(grid[i, y]);
-                    x = matchEnd;
-                }
+                if (grid[x, y] == null) { x++; continue; }
+                TileType t = grid[x, y].type;
+                int end = x;
+                while (end + 1 < gridWidth && grid[end + 1, y]?.type == t) end++;
+                if (end - x + 1 >= 3)
+                    for (int i = x; i <= end; i++)
+                        if (!matches.Contains(grid[i, y])) matches.Add(grid[i, y]);
+                x = end + 1;
             }
         }
-
-        // Вертикальные совпадения
         for (int x = 0; x < gridWidth; x++)
         {
-            for (int y = 0; y < gridHeight - 2; y++)
+            int y = 0;
+            while (y < gridHeight)
             {
-                if (grid[x, y] == null) continue;
-                TileType type = grid[x, y].type;
-                if (grid[x, y + 1]?.type == type && grid[x, y + 2]?.type == type)
-                {
-                    int matchEnd = y + 2;
-                    while (matchEnd + 1 < gridHeight && grid[x, matchEnd + 1]?.type == type)
-                        matchEnd++;
-                    for (int i = y; i <= matchEnd; i++)
-                        if (!matches.Contains(grid[x, i]))
-                            matches.Add(grid[x, i]);
-                    y = matchEnd;
-                }
+                if (grid[x, y] == null) { y++; continue; }
+                TileType t = grid[x, y].type;
+                int end = y;
+                while (end + 1 < gridHeight && grid[x, end + 1]?.type == t) end++;
+                if (end - y + 1 >= 3)
+                    for (int i = y; i <= end; i++)
+                        if (!matches.Contains(grid[x, i])) matches.Add(grid[x, i]);
+                y = end + 1;
             }
         }
-
         return matches;
     }
 
-    System.Collections.IEnumerator RemoveMatchesAndCollapse(List<Tile> matches)
+    private IEnumerator RemoveAndCollapse(List<Tile> matches)
     {
-        // Начисляем очки
-        int matchCount = matches.Count;
-        int points = 0;
-        if (matchCount >= 5) points = config.score5;
-        else if (matchCount >= 4) points = config.score4;
-        else points = config.score3;
-        score += points;
+        int combo = matches.Count;
+        if (combo >= 5) score += config.score5;
+        else if (combo >= 4) score += config.score4;
+        else score += config.score3;
+
         OnScoreChanged?.Invoke(score);
 
-        // Удаляем совпавшие тайлы
         foreach (Tile tile in matches)
         {
             grid[tile.x, tile.y] = null;
@@ -290,16 +219,8 @@ public class Match3Grid : MonoBehaviour
             yield return null;
         }
 
-        // Пауза для наглядности
         yield return new WaitForSeconds(0.1f);
 
-        // Сдвигаем оставшиеся тайлы вниз и заполняем новые
-        CollapseAndRefill();
-    }
-
-    void CollapseAndRefill()
-    {
-        // Сдвиг вниз
         for (int x = 0; x < gridWidth; x++)
         {
             int emptyY = 0;
@@ -307,7 +228,6 @@ public class Match3Grid : MonoBehaviour
             {
                 if (grid[x, y] != null)
                 {
-                    // Перемещаем тайл вниз на пустое место
                     if (y != emptyY)
                     {
                         grid[x, emptyY] = grid[x, y];
@@ -319,11 +239,8 @@ public class Match3Grid : MonoBehaviour
                     emptyY++;
                 }
             }
-            // Заполняем новые тайлы сверху
             for (int y = emptyY; y < gridHeight; y++)
-            {
                 CreateTileAt(x, y);
-            }
         }
     }
 }

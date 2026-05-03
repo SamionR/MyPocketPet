@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d37a5328321e49419cc23fa6650010e, type: 3}
+  m_Name: Match3Config
+  m_EditorClassIdentifier: Assembly-CSharp::Match3Config
+  score3: 100
+  score4: 200
+  score5: 500
+  bonusCoins: 50
+  timeLimit: 180
