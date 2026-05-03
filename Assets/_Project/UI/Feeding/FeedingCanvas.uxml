@@ -1,0 +1,5 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+  <ui:VisualElement style="flex-grow: 1; justify-content: center; align-items: center;">
+    <ui:Label text="Feeding Game (Match-3)" style="font-size: 36px; color: white; -unity-font-style: bold;" />
+  </ui:VisualElement>
+</ui:UXML>

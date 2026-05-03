@@ -1,0 +1,3 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <ui:Label text="Feeding Game (Match-3)" style="unity-font-style: bold; -unity-text-align: middle-center; font-size: 36px; color: white;" />
+</ui:UXML>
