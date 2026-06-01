@@ -1,11 +1,11 @@
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 public class FeedingGameController : MonoBehaviour
 {
     [SerializeField] private Match3Grid match3Grid;
-    [SerializeField] private Text timerText;
-    [SerializeField] private Text scoreText;
+    [SerializeField] private TMPro.TextMeshProUGUI timerText;
+    [SerializeField] private TMPro.TextMeshProUGUI scoreText;
 
     private float timeRemaining;
     private bool isGameActive;
@@ -19,11 +19,10 @@ public class FeedingGameController : MonoBehaviour
         if (match3Grid != null)
             match3Grid.OnScoreChanged += UpdateScore;
 
-        timeRemaining = match3Grid?.config != null ? match3Grid.config.timeLimit : 180f;
+        timeRemaining = match3Grid != null ? match3Grid.timeLimit : 180f;
         isGameActive = true;
         UpdateTimerDisplay();
         UpdateScoreDisplay();
-        Debug.Log("Feeding scene loaded");
     }
 
     private void Update()
@@ -66,7 +65,7 @@ public class FeedingGameController : MonoBehaviour
     {
         isGameActive = false;
         match3Grid?.Disable();
-        int coins = 50;
-        Debug.Log($"Game Over! Score: {score}, Coins: {coins}");
+
+        Debug.Log($"Game Over! Score: {score}");
     }
 }

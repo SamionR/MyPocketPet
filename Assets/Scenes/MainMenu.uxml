@@ -1,0 +1,6 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="Background" style="flex-grow: 1; justify-content: center; align-items: center; background-color: #2C3E50;">
+        <ui:Label text="PocketPet" name="TitleLabel" style="font-size: 48px; color: white; -unity-font-style: bold; margin-bottom: 40px;" />
+        <ui:Button text="Играть" name="PlayButton" style="width: 200px; height: 60px; font-size: 24px; background-color: #27AE60; color: white; -unity-font-style: bold; border-radius: 10px;" />
+    </ui:VisualElement>
+</ui:UXML>

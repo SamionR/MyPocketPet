@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements">
+    <ui:VisualElement name="Background">
+        <ui:VisualElement name="Overlay">
+            <ui:Label text="My Pocket Pet" name="TitleLabel" />
+            <ui:Button text="Играть" name="PlayButton" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

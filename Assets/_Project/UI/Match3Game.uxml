@@ -1,0 +1,12 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements">
+    <ui:VisualElement name="GameContainer">
+        <ui:VisualElement name="TopBar">
+            <ui:Label text="Очки: 0" name="ScoreLabel" />
+            <ui:Label text="Ходы: 0" name="MovesLabel" />
+        </ui:VisualElement>
+        <ui:VisualElement name="GridContainer" />
+        <ui:VisualElement name="BottomBar">
+            <ui:Button text="Меню" name="MenuButton" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

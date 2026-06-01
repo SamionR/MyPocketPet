@@ -2,245 +2,489 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum TileType
+{
+    Red,
+    Blue,
+    Green,
+    Yellow,
+    Purple,
+    Orange
+}
+
+public class Tile
+{
+    public TileType type;
+    public int x;
+    public int y;
+    public GameObject gameObject;
+}
+
 public class Match3Grid : MonoBehaviour
 {
-    [SerializeField] public Match3Config config;
-    [SerializeField] private int gridWidth = 6;
-    [SerializeField] private int gridHeight = 6;
+    [Header("Grid Settings")]
+    public int width = 8;
+    public int height = 8;
+    public float cellSize = 1.1f;
+    public float swapDuration = 0.2f;
+    public float fallDuration = 0.15f;
+    public float destroyDuration = 0.2f;
+    public float timeLimit = 180f;
+
+    [Header("Tile Prefabs")]
+    public GameObject tilePrefab;
+
+    [Header("Sprites")]
+    public Sprite[] tileSprites;
+
+    [Header("Audio")]
+    public AudioClip matchSound;
+    public AudioClip swapSound;
+
+    public event System.Action<int> OnScoreChanged;
 
     private Tile[,] grid;
     private Tile selectedTile;
     private bool isProcessing;
     private int score;
-    private bool inputEnabled = true;
+    private int movesLeft = 20;
 
-    public event System.Action<int> OnScoreChanged;
+    private Camera mainCamera;
 
     private void Start()
     {
-        GenerateGrid();
-        Debug.Log("Match3Grid initialized");
+        mainCamera = Camera.main;
+        InitializeGrid();
+        StartCoroutine(WaitAndCheck());
     }
 
     private void Update()
     {
-        if (!inputEnabled || isProcessing) return;
+        if (isProcessing) return;
+
         if (Input.GetMouseButtonDown(0))
         {
-            Tile clicked = GetTileAtMouse();
-            if (clicked == null) return;
+            Vector2 worldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
+            HandleClick(worldPos);
+        }
+    }
 
-            if (selectedTile == null)
+    private void InitializeGrid()
+    {
+        grid = new Tile[width, height];
+
+        for (int x = 0; x < width; x++)
+        {
+            for (int y = 0; y < height; y++)
             {
-                selectedTile = clicked;
-            }
-            else if (selectedTile == clicked)
-            {
-                selectedTile = null;
-            }
-            else if (IsAdjacent(selectedTile, clicked))
-            {
-                StartCoroutine(SwapAndProcess(selectedTile, clicked));
-                selectedTile = null;
-            }
-            else
-            {
-                selectedTile = clicked;
+                SpawnTile(x, y, GetRandomTypeAvoidingMatch(x, y));
             }
         }
     }
 
-    public void Disable() => inputEnabled = false;
-
-    private void GenerateGrid()
+    private TileType GetRandomTypeAvoidingMatch(int x, int y)
     {
-        grid = new Tile[gridWidth, gridHeight];
-        for (int x = 0; x < gridWidth; x++)
-            for (int y = 0; y < gridHeight; y++)
-                CreateTileAt(x, y);
-    }
+        List<TileType> forbidden = new List<TileType>();
 
-    private void CreateTileAt(int x, int y)
-    {
-        TileType type = GetRandomTypeWithoutMatch(x, y);
-
-        GameObject tileGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        tileGo.name = $"Tile({x},{y})";
-        tileGo.transform.position = new Vector3(x - gridWidth / 2f + 0.5f, y - gridHeight / 2f + 0.5f, 0f);
-        tileGo.transform.localScale = new Vector3(0.9f, 0.9f, 0.9f);
-
-        Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        mat.color = TileColor(type);
-        tileGo.GetComponent<Renderer>().material = mat;
-
-        grid[x, y] = new Tile { type = type, x = x, y = y, gameObject = tileGo };
-    }
-
-    private Color TileColor(TileType t) => t switch
-    {
-        TileType.Red => Color.red,
-        TileType.Green => Color.green,
-        TileType.Blue => Color.blue,
-        TileType.Yellow => Color.yellow,
-        TileType.Purple => new Color(1f, 0f, 1f),
-        TileType.Orange => new Color(1f, 0.5f, 0f),
-        _ => Color.white
-    };
-
-    private TileType GetRandomTypeWithoutMatch(int x, int y)
-    {
-        List<TileType> possible = new List<TileType>
-        {
-            TileType.Red, TileType.Green, TileType.Blue,
-            TileType.Yellow, TileType.Purple, TileType.Orange
-        };
-
+        // Проверяем горизонтальные тройки слева
         if (x >= 2)
         {
-            TileType left1 = grid[x - 1, y].type;
-            TileType left2 = grid[x - 2, y].type;
-            if (left1 == left2) possible.Remove(left1);
+            Tile t1 = grid[x - 1, y];
+            Tile t2 = grid[x - 2, y];
+            if (t1 != null && t2 != null && t1.type == t2.type)
+                forbidden.Add(t1.type);
         }
+
+        // Проверяем вертикальные тройки снизу
         if (y >= 2)
         {
-            TileType down1 = grid[x, y - 1].type;
-            TileType down2 = grid[x, y - 2].type;
-            if (down1 == down2) possible.Remove(down1);
+            Tile t1 = grid[x, y - 1];
+            Tile t2 = grid[x, y - 2];
+            if (t1 != null && t2 != null && t1.type == t2.type)
+                forbidden.Add(t1.type);
         }
 
-        return possible[Random.Range(0, possible.Count)];
-    }
-
-    private Tile GetTileAtMouse()
-    {
-        Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
-        if (Physics.Raycast(ray, out RaycastHit hit))
+        TileType result;
+        do
         {
-            for (int x = 0; x < gridWidth; x++)
-                for (int y = 0; y < gridHeight; y++)
-                    if (grid[x, y]?.gameObject == hit.collider.gameObject)
-                        return grid[x, y];
-        }
-        return null;
+            result = (TileType)Random.Range(0, 6);
+        } while (forbidden.Contains(result));
+
+        return result;
     }
 
-    private bool IsAdjacent(Tile a, Tile b) => Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) == 1;
-
-    private IEnumerator SwapAndProcess(Tile a, Tile b)
+    private Tile SpawnTile(int x, int y, TileType type, bool animateFall = false, float delay = 0f)
     {
-        isProcessing = true;
-        SwapInGrid(a, b);
-        yield return AnimateSwap(a, b);
+        Vector3 pos = new Vector3(x * cellSize, y * cellSize, 0f);
+        GameObject go = Instantiate(tilePrefab, pos, Quaternion.identity, transform);
+        go.name = $"Tile_{x}_{y}";
 
-        List<Tile> matches = FindMatches();
-        if (matches.Count > 0)
-            yield return RemoveAndCollapse(matches);
+        SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
+        if (sr != null && tileSprites != null && (int)type < tileSprites.Length)
+            sr.sprite = tileSprites[(int)type];
+
+        Tile tile = new Tile
+        {
+            type = type,
+            x = x,
+            y = y,
+            gameObject = go
+        };
+
+        grid[x, y] = tile;
+
+        if (animateFall)
+        {
+            go.transform.localScale = Vector3.zero;
+            StartCoroutine(AnimateAppear(go, delay));
+        }
+
+        return tile;
+    }
+
+    private IEnumerator AnimateAppear(GameObject go, float delay)
+    {
+        if (delay > 0f) yield return new WaitForSeconds(delay);
+        float t = 0f;
+        while (t < 0.2f)
+        {
+            t += Time.deltaTime;
+            go.transform.localScale = Vector3.Lerp(Vector3.zero, Vector3.one, t / 0.2f);
+            yield return null;
+        }
+        go.transform.localScale = Vector3.one;
+    }
+
+    private void HandleClick(Vector2 worldPos)
+    {
+        Tile clicked = GetTileAtPosition(worldPos);
+        if (clicked == null) return;
+
+        if (selectedTile == null)
+        {
+            selectedTile = clicked;
+            HighlightTile(clicked, true);
+            return;
+        }
+
+        // Если кликнули на тот же тайл — снимаем выделение
+        if (clicked == selectedTile)
+        {
+            HighlightTile(clicked, false);
+            selectedTile = null;
+            return;
+        }
+
+        // Проверка соседства
+        if (IsAdjacent(selectedTile, clicked))
+        {
+            HighlightTile(selectedTile, false);
+            StartCoroutine(TrySwap(selectedTile, clicked));
+            selectedTile = null;
+        }
         else
         {
-            SwapInGrid(a, b);
-            yield return AnimateSwap(a, b);
+            // Выбираем новый
+            HighlightTile(selectedTile, false);
+            selectedTile = clicked;
+            HighlightTile(clicked, true);
         }
-        isProcessing = false;
     }
 
-    private void SwapInGrid(Tile a, Tile b)
+    private bool IsAdjacent(Tile a, Tile b)
     {
-        grid[a.x, a.y] = b;
-        grid[b.x, b.y] = a;
-        (a.x, b.x) = (b.x, a.x);
-        (a.y, b.y) = (b.y, a.y);
+        return (Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y)) == 1;
+    }
+
+    private IEnumerator TrySwap(Tile a, Tile b)
+    {
+        isProcessing = true;
+
+        yield return StartCoroutine(AnimateSwap(a, b));
+
+        // Временно меняем в массиве
+        SwapInGrid(a, b);
+
+        // Проверяем матчи
+        var matches = FindAllMatches();
+        if (matches.Count > 0)
+        {
+            if (swapSound != null) AudioSource.PlayClipAtPoint(swapSound, Vector3.zero);
+            movesLeft--;
+            yield return StartCoroutine(ProcessMatches(matches));
+        }
+        else
+        {
+            // Откатываем
+            yield return StartCoroutine(AnimateSwap(b, a));
+            SwapInGrid(b, a);
+        }
+
+        isProcessing = false;
     }
 
     private IEnumerator AnimateSwap(Tile a, Tile b)
     {
-        Vector3 pa = a.gameObject.transform.position;
-        Vector3 pb = b.gameObject.transform.position;
-        float t = 0f;
-        while (t < 1f)
-        {
-            t += Time.deltaTime * 8f;
-            a.gameObject.transform.position = Vector3.Lerp(pa, pb, t);
-            b.gameObject.transform.position = Vector3.Lerp(pb, pa, t);
-            yield return null;
-        }
-        a.gameObject.transform.position = pb;
-        b.gameObject.transform.position = pa;
-    }
+        Vector3 posA = a.gameObject.transform.position;
+        Vector3 posB = b.gameObject.transform.position;
 
-    private List<Tile> FindMatches()
-    {
-        List<Tile> matches = new List<Tile>();
-        for (int y = 0; y < gridHeight; y++)
+        float elapsed = 0f;
+        while (elapsed < swapDuration)
         {
-            int x = 0;
-            while (x < gridWidth)
-            {
-                if (grid[x, y] == null) { x++; continue; }
-                TileType t = grid[x, y].type;
-                int end = x;
-                while (end + 1 < gridWidth && grid[end + 1, y]?.type == t) end++;
-                if (end - x + 1 >= 3)
-                    for (int i = x; i <= end; i++)
-                        if (!matches.Contains(grid[i, y])) matches.Add(grid[i, y]);
-                x = end + 1;
-            }
-        }
-        for (int x = 0; x < gridWidth; x++)
-        {
-            int y = 0;
-            while (y < gridHeight)
-            {
-                if (grid[x, y] == null) { y++; continue; }
-                TileType t = grid[x, y].type;
-                int end = y;
-                while (end + 1 < gridHeight && grid[x, end + 1]?.type == t) end++;
-                if (end - y + 1 >= 3)
-                    for (int i = y; i <= end; i++)
-                        if (!matches.Contains(grid[x, i])) matches.Add(grid[x, i]);
-                y = end + 1;
-            }
-        }
-        return matches;
-    }
-
-    private IEnumerator RemoveAndCollapse(List<Tile> matches)
-    {
-        int combo = matches.Count;
-        if (combo >= 5) score += config.score5;
-        else if (combo >= 4) score += config.score4;
-        else score += config.score3;
-
-        OnScoreChanged?.Invoke(score);
-
-        foreach (Tile tile in matches)
-        {
-            grid[tile.x, tile.y] = null;
-            Destroy(tile.gameObject);
+            elapsed += Time.deltaTime;
+            float t = elapsed / swapDuration;
+            a.gameObject.transform.position = Vector3.Lerp(posA, posB, t);
+            b.gameObject.transform.position = Vector3.Lerp(posB, posA, t);
             yield return null;
         }
 
-        yield return new WaitForSeconds(0.1f);
+        a.gameObject.transform.position = posB;
+        b.gameObject.transform.position = posA;
+    }
 
-        for (int x = 0; x < gridWidth; x++)
+    private void SwapInGrid(Tile a, Tile b)
+    {
+        int tempX = a.x, tempY = a.y;
+        a.x = b.x; a.y = b.y;
+        b.x = tempX; b.y = tempY;
+
+        grid[a.x, a.y] = a;
+        grid[b.x, b.y] = b;
+    }
+
+    private List<HashSet<Tile>> FindAllMatches()
+    {
+        var allMatches = new List<HashSet<Tile>>();
+        bool[,] visited = new bool[width, height];
+
+        // Горизонтальные матчи
+        for (int y = 0; y < height; y++)
         {
-            int emptyY = 0;
-            for (int y = 0; y < gridHeight; y++)
+            for (int x = 0; x < width - 2; x++)
             {
-                if (grid[x, y] != null)
+                Tile t = grid[x, y];
+                if (t == null) continue;
+                var match = new HashSet<Tile>();
+                match.Add(t);
+                int xx = x;
+                while (xx + 1 < width && grid[xx + 1, y] != null && grid[xx + 1, y].type == t.type)
                 {
-                    if (y != emptyY)
-                    {
-                        grid[x, emptyY] = grid[x, y];
-                        grid[x, y] = null;
-                        grid[x, emptyY].y = emptyY;
-                        grid[x, emptyY].gameObject.transform.position =
-                            new Vector3(x - gridWidth / 2f + 0.5f, emptyY - gridHeight / 2f + 0.5f, 0f);
-                    }
-                    emptyY++;
+                    match.Add(grid[xx + 1, y]);
+                    xx++;
+                }
+                if (match.Count >= 3)
+                {
+                    allMatches.Add(match);
+                    x = xx; // пропускаем
                 }
             }
-            for (int y = emptyY; y < gridHeight; y++)
-                CreateTileAt(x, y);
+        }
+
+        // Вертикальные матчи
+        for (int x = 0; x < width; x++)
+        {
+            for (int y = 0; y < height - 2; y++)
+            {
+                Tile t = grid[x, y];
+                if (t == null) continue;
+                var match = new HashSet<Tile>();
+                match.Add(t);
+                int yy = y;
+                while (yy + 1 < height && grid[x, yy + 1] != null && grid[x, yy + 1].type == t.type)
+                {
+                    match.Add(grid[x, yy + 1]);
+                    yy++;
+                }
+                if (match.Count >= 3)
+                {
+                    allMatches.Add(match);
+                    y = yy;
+                }
+            }
+        }
+
+        // Объединяем пересекающиеся
+        var merged = new List<HashSet<Tile>>();
+        foreach (var m in allMatches)
+        {
+            bool mergedWith = false;
+            foreach (var existing in merged)
+            {
+                if (existing.Overlaps(m))
+                {
+                    existing.UnionWith(m);
+                    mergedWith = true;
+                    break;
+                }
+            }
+            if (!mergedWith)
+                merged.Add(new HashSet<Tile>(m));
+        }
+
+        return merged;
+    }
+
+    private IEnumerator ProcessMatches(List<HashSet<Tile>> matches)
+    {
+        foreach (var match in matches)
+        {
+            // Начисляем очки
+            if (match.Count == 3) score += 10;
+            else if (match.Count == 4) score += 25;
+            else score += 50;
+
+            // Вызываем событие
+            OnScoreChanged?.Invoke(score);
+
+            // Анимация уничтожения
+            foreach (var tile in match)
+            {
+                if (tile.gameObject != null)
+                    StartCoroutine(AnimateDestroy(tile.gameObject));
+            }
+
+            // Очищаем сетку
+            foreach (var tile in match)
+            {
+                grid[tile.x, tile.y] = null;
+                if (tile.gameObject != null)
+                    Destroy(tile.gameObject, destroyDuration);
+            }
+        }
+
+        yield return new WaitForSeconds(destroyDuration + 0.05f);
+
+        // Падение и заполнение
+        yield return StartCoroutine(CollapseAndFill());
+
+        // Рекурсивно проверяем новые матчи (каскад)
+        var newMatches = FindAllMatches();
+        if (newMatches.Count > 0)
+        {
+            if (matchSound != null) AudioSource.PlayClipAtPoint(matchSound, Vector3.zero);
+            yield return StartCoroutine(ProcessMatches(newMatches));
         }
     }
+
+    private IEnumerator AnimateDestroy(GameObject go)
+    {
+        if (go == null) yield break;
+        float t = 0f;
+        Vector3 scale = go.transform.localScale;
+        while (t < destroyDuration)
+        {
+            t += Time.deltaTime;
+            go.transform.localScale = Vector3.Lerp(scale, Vector3.zero, t / destroyDuration);
+            yield return null;
+        }
+        go.transform.localScale = Vector3.zero;
+    }
+
+    private IEnumerator CollapseAndFill()
+    {
+        // Падение вниз
+        for (int x = 0; x < width; x++)
+        {
+            int emptyCount = 0;
+            for (int y = 0; y < height; y++)
+            {
+                if (grid[x, y] == null)
+                {
+                    emptyCount++;
+                }
+                else if (emptyCount > 0)
+                {
+                    // Сдвигаем вниз
+                    int newY = y - emptyCount;
+                    grid[x, newY] = grid[x, y];
+                    grid[x, y] = null;
+                    grid[x, newY].x = x;
+                    grid[x, newY].y = newY;
+
+                    Vector3 targetPos = new Vector3(x * cellSize, newY * cellSize, 0f);
+                    StartCoroutine(AnimateFall(grid[x, newY].gameObject, targetPos));
+                }
+            }
+        }
+
+        yield return new WaitForSeconds(fallDuration + 0.05f);
+
+        // Заполняем пустые сверху
+        for (int x = 0; x < width; x++)
+        {
+            int emptyCount = 0;
+            for (int y = 0; y < height; y++)
+            {
+                if (grid[x, y] == null) emptyCount++;
+            }
+
+            int spawnIndex = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                if (grid[x, y] == null)
+                {
+                    TileType type = (TileType)Random.Range(0, 6);
+                    SpawnTile(x, y, type, true, 0.3f + spawnIndex * 0.05f);
+                    spawnIndex++;
+                }
+            }
+        }
+
+        yield return null;
+    }
+
+    private IEnumerator AnimateFall(GameObject go, Vector3 targetPos)
+    {
+        Vector3 startPos = go.transform.position;
+        float elapsed = 0f;
+        while (elapsed < fallDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / fallDuration;
+            go.transform.position = Vector3.Lerp(startPos, targetPos, t);
+            yield return null;
+        }
+        go.transform.position = targetPos;
+    }
+
+    private Tile GetTileAtPosition(Vector2 worldPos)
+    {
+        int x = Mathf.RoundToInt(worldPos.x / cellSize);
+        int y = Mathf.RoundToInt(worldPos.y / cellSize);
+
+        if (x < 0 || x >= width || y < 0 || y >= height) return null;
+        return grid[x, y];
+    }
+
+    private void HighlightTile(Tile tile, bool highlight)
+    {
+        if (tile?.gameObject == null) return;
+        Vector3 pos = tile.gameObject.transform.position;
+        tile.gameObject.transform.position = new Vector3(pos.x, pos.y, highlight ? -0.5f : 0f);
+    }
+
+    private IEnumerator WaitAndCheck()
+    {
+        var matches = FindAllMatches();
+        if (matches.Count > 0)
+        {
+            yield return StartCoroutine(ProcessMatches(matches));
+        }
+    }
+
+    private void CheckGameOver()
+    {
+        if (movesLeft <= 0)
+        {
+            Debug.Log($"Game Over! Final Score: {score}");
+        }
+    }
+
+    public void Disable()
+    {
+        enabled = false;
+    }
+
+    public int GetScore() => score;
+    public int GetMovesLeft() => movesLeft;
 }
